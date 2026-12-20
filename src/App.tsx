@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import {
   ArrowLeft, ArrowRight, AudioLines, Check, ChevronDown, ChevronLeft, ChevronRight,
   Clock3, Disc3, Heart, Home, Library, ListMusic, Menu,
@@ -58,7 +58,7 @@ function App() {
   const [showQueue, setShowQueue] = useState(false)
   const [showNowPlayingCard, setShowNowPlayingCard] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
-  const [dialog, setDialog] = useState<'playlist' | null>(null)
+  const [dialog, setDialog] = useState<'playlist' | 'addSongs' | null>(null)
   const [editingPlaylist, setEditingPlaylist] = useState<Playlist | null>(null)
   const [toast, setToast] = useState('')
   const audioRef = useRef<HTMLAudioElement>(null)
@@ -290,7 +290,7 @@ function App() {
     if (page === 'explore') return <ExplorePage initialMood={exploreMood} items={exploreTracks} catalog={catalogTracks} playlists={library.playlists} onAddTrack={addTrackToPlaylist} onSelectMood={setExploreMood} onPlay={playTracks} onOpenSearch={(term) => { setQuery(term); navigate('search') }} />
     if (page === 'search') return <SearchPage query={query} setQuery={setQuery} results={filteredTracks} onPlay={playTracks} onLike={toggleLike} liked={library.liked} onAddTrack={addTrackToPlaylist} playlists={library.playlists} onOpenPlaylist={openPlaylist} />
     if (page === 'liked') return <LikedPage likedTracks={likedTracks} onPlay={playTracks} onLike={toggleLike} onExplore={() => navigate('explore')} />
-    if (page === 'playlist' && activePlaylist) return <PlaylistPage playlist={activePlaylist} onPlay={playTracks} onEdit={() => openPlaylistDialog(activePlaylist)} onDelete={() => { if (window.confirm(`Delete “${activePlaylist.name}”? This can't be undone.`)) removePlaylist(activePlaylist) }} onRemoveTrack={removeTrackFromPlaylist} onReorder={reorderTrack} onBack={() => navigate('library')} onSearch={() => navigate('search')} />
+    if (page === 'playlist' && activePlaylist) return <PlaylistPage playlist={activePlaylist} onPlay={playTracks} onEdit={() => openPlaylistDialog(activePlaylist)} onDelete={() => { if (window.confirm(`Delete “${activePlaylist.name}”? This can't be undone.`)) removePlaylist(activePlaylist) }} onRemoveTrack={removeTrackFromPlaylist} onReorder={reorderTrack} onBack={() => navigate('library')} onSearch={() => navigate('search')} onAddSongs={() => setDialog('addSongs')} />
     return <LibraryPage playlists={resolvedPlaylists} recentTracks={recentTracks} onCreate={() => openPlaylistDialog()} onOpen={openPlaylist} onPlay={playTracks} />
   }
 
@@ -355,7 +355,6 @@ function App() {
             </div>
           </div>
           <div className="topbar-actions">
-            <button className="add-songs-button" onClick={() => notify('Drop your songs into public\\music\\; the app scans that folder automatically.')}>Add your songs</button>
           </div>
         </header>
 
@@ -428,6 +427,7 @@ function App() {
 
       <AnimatePresence>
         {dialog === 'playlist' && <PlaylistDialog key={editingPlaylist?.id ?? 'new'} playlist={editingPlaylist} onClose={() => { setDialog(null); setEditingPlaylist(null) }} onSave={createPlaylist} />}
+        {dialog === 'addSongs' && activePlaylist && <AddSongsDialog playlist={activePlaylist} catalog={catalogTracks} onAdd={(trackId) => addTrackToPlaylist(activePlaylist.id, trackId)} onClose={() => setDialog(null)} />}
       </AnimatePresence>
       <AnimatePresence>{toast && <motion.div className="toast" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }}><Check size={16} />{toast}</motion.div>}</AnimatePresence>
     </div>
@@ -550,7 +550,48 @@ function TrackRow({ track, list, index, playing, onPlay, liked, onLike, playlist
 
 function PlaylistAction({ track, playlists, onAddTrack }: { track: Track; playlists: Playlist[]; onAddTrack: (playlistId: string, trackId: string) => void }) {
   const [menu, setMenu] = useState(false)
-  return <div className="row-menu-wrap"><button className="row-action add-playlist-action" onClick={() => setMenu((value) => !value)} aria-label={`Add ${track.title} to playlist`} title="Add to playlist" aria-expanded={menu}><Plus size={15} /></button>{menu && <div className="row-dropdown"><b>Add to playlist</b>{playlists.length ? playlists.map((playlist) => <button key={playlist.id} onClick={() => { onAddTrack(playlist.id, track.id); setMenu(false) }}><ListMusic size={13} />{playlist.name}</button>) : <span className="row-dropdown-empty">Create a playlist first from the sidebar.</span>}</div>}</div>
+  const [menuPosition, setMenuPosition] = useState({ left: 12, top: 12 })
+  const wrapperRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!menu) return
+    const closeMenu = (event: MouseEvent) => {
+      if (!wrapperRef.current?.contains(event.target as Node)) setMenu(false)
+    }
+    const closeWithEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenu(false)
+    }
+    document.addEventListener('mousedown', closeMenu)
+    window.addEventListener('keydown', closeWithEscape)
+    return () => {
+      document.removeEventListener('mousedown', closeMenu)
+      window.removeEventListener('keydown', closeWithEscape)
+    }
+  }, [menu])
+
+  const toggleMenu = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect()
+    const menuWidth = 190
+    setMenuPosition({
+      left: Math.max(10, Math.min(window.innerWidth - menuWidth - 10, rect.left - 78)),
+      top: rect.bottom + 8,
+    })
+    setMenu((value) => !value)
+  }
+
+  return <div className="row-menu-wrap" ref={wrapperRef}>
+    <button className="row-action add-playlist-action" onClick={toggleMenu} aria-label={`Add ${track.title} to playlist`} title="Add to playlist" aria-expanded={menu}><Plus size={15} /></button>
+    {menu && <div className="row-dropdown" role="menu" style={{ position: 'fixed', left: menuPosition.left, top: menuPosition.top, right: 'auto', zIndex: 80, width: 190 }}>
+      <b>Add to playlist</b>
+      {playlists.length ? playlists.map((playlist) => {
+        const alreadyAdded = playlist.trackIds.includes(track.id)
+        return <button key={playlist.id} type="button" role="menuitem" className={alreadyAdded ? 'playlist-menu-added' : ''} onClick={() => {
+          if (!alreadyAdded) onAddTrack(playlist.id, track.id)
+          setMenu(false)
+        }}><ListMusic size={13} /><span>{playlist.name}</span>{alreadyAdded ? <Check size={13} /> : <Plus size={13} />}</button>
+      }) : <span className="row-dropdown-empty">Create a playlist first from the sidebar.</span>}
+    </div>}
+  </div>
 }
 
 function LibraryPage({ playlists, recentTracks, onCreate, onOpen, onPlay }: { playlists: Playlist[]; recentTracks: Track[]; onCreate: () => void; onOpen: (playlist: Playlist) => void; onPlay: (list: Track[], track: Track) => void }) {
@@ -572,15 +613,15 @@ function LikedPage({ likedTracks, onPlay, onLike, onExplore }: { likedTracks: Tr
   </>
 }
 
-function PlaylistPage({ playlist, onPlay, onEdit, onDelete, onRemoveTrack, onReorder, onBack, onSearch }: {
+function PlaylistPage({ playlist, onPlay, onEdit, onDelete, onRemoveTrack, onReorder, onBack, onSearch, onAddSongs }: {
   playlist: Playlist; onPlay: (list: Track[], track: Track) => void; onEdit: () => void; onDelete: () => void
   onRemoveTrack: (playlistId: string, trackId: string) => void; onReorder: (playlist: Playlist, index: number, offset: -1 | 1) => void
-  onBack: () => void; onSearch: () => void
+  onBack: () => void; onSearch: () => void; onAddSongs: () => void
 }) {
   const playlistTracks = playlist.tracks ?? []
   return <><button className="back-link" onClick={onBack}><ArrowLeft size={15} />Your Library</button>
     <div className="playlist-hero"><img src={playlist.cover} alt={`${playlist.name} cover`} /><div className="playlist-hero-copy"><p className="eyebrow">YOUR PLAYLIST</p><h1>{playlist.name}</h1><p>{playlist.description || 'A collection of songs made by you.'}</p><span>{playlistTracks.length} songs · Your collection</span></div><div className="playlist-hero-actions"><button className="icon-btn" onClick={onEdit} aria-label="Edit playlist"><Pencil size={17} /></button><button className="icon-btn" onClick={onDelete} aria-label="Delete playlist"><Trash2 size={17} /></button></div></div>
-    <div className="playlist-tools"><button className="primary-button" disabled={!playlistTracks.length} onClick={() => playlistTracks[0] && onPlay(playlistTracks, playlistTracks[0])}><Play size={16} fill="currentColor" />Play playlist</button><span className="playlist-hint"><Sparkles size={14} />A soundtrack, arranged by you</span></div>
+    <div className="playlist-tools"><button className="primary-button" disabled={!playlistTracks.length} onClick={() => playlistTracks[0] && onPlay(playlistTracks, playlistTracks[0])}><Play size={16} fill="currentColor" />Play playlist</button><button className="secondary-button add-songs-to-playlist" onClick={onAddSongs}><Plus size={15} />Add songs</button><span className="playlist-hint"><Sparkles size={14} />A soundtrack, arranged by you</span></div>
     {playlistTracks.length ? <div className="result-list">{playlistTracks.map((track, index) => <div className="playlist-track-wrap" key={`${playlist.id}-${track.id}`}><TrackRow track={track} list={playlistTracks} index={index} playing={false} onPlay={onPlay} liked={false} onRemove={() => onRemoveTrack(playlist.id, track.id)} /><div className="reorder-actions"><button onClick={() => onReorder(playlist, index, -1)} disabled={index === 0} aria-label="Move track up"><MoveUp size={14} /></button><button onClick={() => onReorder(playlist, index, 1)} disabled={index === playlistTracks.length - 1} aria-label="Move track down"><MoveDown size={14} /></button></div></div>)}</div> : <EmptyState title="This playlist is waiting for a first song." copy="Search for a track and add it here." action="Find music" onAction={onSearch} />}
   </>
 }
@@ -659,6 +700,43 @@ function PlaylistDialog({ playlist, onClose, onSave }: { playlist: Playlist | nu
       <div className="cover-picker"><span>Pick a cover</span><div>{covers.slice(0, 8).map((url) => <button type="button" key={url} className={cover === url ? 'cover-selected' : ''} onClick={() => setCover(url)}><img src={url} alt="" />{cover === url && <span><Check size={15} /></span>}</button>)}</div></div>
       <div className="dialog-footer"><button type="button" className="secondary-button" onClick={onClose}>Cancel</button><button type="submit" className="primary-button" disabled={!name.trim()}>{playlist ? 'Save changes' : 'Create playlist'}</button></div>
     </form>
+  </Modal>
+}
+
+function AddSongsDialog({ playlist, catalog, onAdd, onClose }: {
+  playlist: Playlist
+  catalog: Track[]
+  onAdd: (trackId: string) => void
+  onClose: () => void
+}) {
+  const [term, setTerm] = useState('')
+  const results = useMemo(() => {
+    const search = term.trim().toLowerCase()
+    return search
+      ? catalog.filter((track) => `${track.title} ${track.artist} ${track.album} ${track.category}`.toLowerCase().includes(search))
+      : catalog
+  }, [catalog, term])
+
+  return <Modal label={`Add songs to ${playlist.name}`} onClose={onClose}>
+    <div className="dialog-heading">
+      <div><span className="dialog-eyebrow">YOUR PLAYLIST</span><h2>Add songs</h2></div>
+      <button className="icon-btn" onClick={onClose} aria-label="Close dialog"><X size={18} /></button>
+    </div>
+    <div className="song-picker-search"><Search size={15} /><input autoFocus value={term} onChange={(event) => setTerm(event.target.value)} placeholder={`Search songs for ${playlist.name}`} aria-label="Search songs to add" /></div>
+    <div className="song-picker-list">
+      {results.map((track) => {
+        const alreadyAdded = playlist.trackIds.includes(track.id)
+        return <div className="song-picker-row" key={track.id}>
+          <img src={track.cover || DEFAULT_COVER} alt="" />
+          <span><strong>{track.title}</strong><small>{track.artist} · {track.category}</small></span>
+          <button type="button" className={alreadyAdded ? 'song-picker-added' : ''} disabled={alreadyAdded} onClick={() => onAdd(track.id)} aria-label={alreadyAdded ? `${track.title} is already in playlist` : `Add ${track.title} to ${playlist.name}`}>
+            {alreadyAdded ? <Check size={14} /> : <Plus size={14} />}
+            {alreadyAdded ? 'Added' : 'Add'}
+          </button>
+        </div>
+      })}
+      {!results.length && <div className="row-dropdown-empty">No songs match your search.</div>}
+    </div>
   </Modal>
 }
 
