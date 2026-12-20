@@ -6,7 +6,8 @@ import {
   Download, Music2, Pause, Play, Plus, Repeat, Search, Shuffle, SkipBack, SkipForward, Sparkles, Volume2,
   X, Headphones, Compass, Pencil, Trash2, MoveUp, MoveDown, UserRound,
 } from 'lucide-react'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'framer-motion'
+import { createPortal } from 'react-dom'
 import Lenis from 'lenis'
 import { DEFAULT_COVER, formatTime, moods, musicCategories, starterPlaylists, tracks } from './data'
 import type { Playlist, Track } from './data'
@@ -42,6 +43,8 @@ function readLibrary(): SavedLibrary {
 }
 
 function App() {
+  const [introStage, setIntroStage] = useState<'skeleton' | 'logo' | 'done'>('skeleton')
+  const [mobileLayout, setMobileLayout] = useState(false)
   const [page, setPage] = useState<Page>('home')
   const [library, setLibrary] = useState<SavedLibrary>(readLibrary)
   const [selectedPlaylistId, setSelectedPlaylistId] = useState('')
@@ -76,6 +79,28 @@ function App() {
     if (notifyTimer.current) clearTimeout(notifyTimer.current)
     notifyTimer.current = setTimeout(() => setToast(''), 2600)
   }, [])
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(max-width: 760px)')
+    const updateLayout = () => setMobileLayout(mediaQuery.matches)
+    updateLayout()
+    mediaQuery.addEventListener('change', updateLayout)
+    return () => mediaQuery.removeEventListener('change', updateLayout)
+  }, [])
+
+  useEffect(() => {
+    if (reduceMotion) {
+      setIntroStage('done')
+      return
+    }
+
+    const logoTimer = window.setTimeout(() => setIntroStage('logo'), 700)
+    const finishTimer = window.setTimeout(() => setIntroStage('done'), 2050)
+    return () => {
+      window.clearTimeout(logoTimer)
+      window.clearTimeout(finishTimer)
+    }
+  }, [reduceMotion])
 
   useEffect(() => {
     if (reduceMotion) return
@@ -295,15 +320,49 @@ function App() {
   }
 
   return (
+    <LayoutGroup id="purplewave-brand">
     <div className="app-shell">
+      <AnimatePresence>
+        {introStage !== 'done' && <motion.div
+          className="intro-overlay"
+          initial={reduceMotion ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={reduceMotion ? undefined : { opacity: 0 }}
+          transition={{ duration: reduceMotion ? 0 : 0.75 }}
+          aria-hidden="true"
+        >
+          <IntroSkeleton fading={introStage === 'logo'} />
+          {introStage === 'logo' && <motion.div
+            className="brand intro-brand"
+            layoutId="purplewave-brand-lockup"
+            initial={{ opacity: 0, scale: 0.65 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.55, ease: 'easeOut' }}
+          >
+            <span className="brand-mark"><AudioLines size={42} strokeWidth={2.2} /></span>
+            <span className="brand-word">purple<span>wave</span></span>
+          </motion.div>}
+        </motion.div>}
+      </AnimatePresence>
       <FloatingHearts />
       <div className="ambient ambient-one" aria-hidden="true" />
       <div className="ambient ambient-two" aria-hidden="true" />
       <aside className={`sidebar ${mobileNav ? 'sidebar-open' : ''}`}>
-        <div className="brand" role="button" tabIndex={0} onClick={() => navigate('home')} onKeyDown={(event) => event.key === 'Enter' && navigate('home')}>
+        {introStage === 'done' && !mobileLayout ? <motion.div
+          className="brand"
+          layoutId="purplewave-brand-lockup"
+          transition={{ layout: { duration: 0.75, ease: [0.22, 1, 0.36, 1] } }}
+          role="button"
+          tabIndex={0}
+          onClick={() => navigate('home')}
+          onKeyDown={(event) => event.key === 'Enter' && navigate('home')}
+        >
           <span className="brand-mark"><AudioLines size={22} strokeWidth={2.2} /></span>
           <span className="brand-word">purple<span>wave</span></span>
-        </div>
+        </motion.div> : <div className={`brand ${introStage === 'done' ? 'mobile-sidebar-brand' : 'brand-placeholder'}`} aria-hidden="true">
+          <span className="brand-mark"><AudioLines size={22} strokeWidth={2.2} /></span>
+          <span className="brand-word">purple<span>wave</span></span>
+        </div>}
         <div className="nav-label">MENU</div>
         <nav className="main-nav" aria-label="Main navigation">
           <NavButton active={page === 'home'} icon={<Home />} label="Home" onClick={() => navigate('home')} />
@@ -344,6 +403,18 @@ function App() {
         <header className="topbar">
           <div className="topbar-left">
             <button className="icon-btn mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open navigation"><Menu size={20} /></button>
+            {mobileLayout && introStage === 'done' && <motion.div
+              className="brand mobile-brand"
+              layoutId="purplewave-brand-lockup"
+              transition={{ layout: { duration: 0.75, ease: [0.22, 1, 0.36, 1] } }}
+              role="button"
+              tabIndex={0}
+              onClick={() => navigate('home')}
+              onKeyDown={(event) => event.key === 'Enter' && navigate('home')}
+            >
+              <span className="brand-mark"><AudioLines size={22} strokeWidth={2.2} /></span>
+              <span className="brand-word">purple<span>wave</span></span>
+            </motion.div>}
             <div className="history-buttons">
               <button onClick={() => navigate('home')} aria-label="Go to home"><ChevronLeft size={17} /></button>
               <button onClick={() => navigate('explore')} aria-label="Explore"><ChevronRight size={17} /></button>
@@ -392,6 +463,7 @@ function App() {
       />
       {showNowPlayingCard && currentTrack && <NowPlayingCard
         track={currentTrack}
+        playlists={library.playlists}
         isPlaying={isPlaying}
         currentTime={currentTime}
         duration={duration}
@@ -401,9 +473,11 @@ function App() {
         onSkip={skip}
         onSeek={(value) => { if (audioRef.current) audioRef.current.currentTime = value; setCurrentTime(value) }}
         onVolume={setVolume}
+        onAddTrack={addTrackToPlaylist}
       />}
       <Player
         track={currentTrack}
+        playlists={library.playlists}
         isPlaying={isPlaying}
         currentTime={currentTime}
         duration={duration}
@@ -422,6 +496,7 @@ function App() {
         onShuffle={() => setShuffle((value) => !value)}
         onRepeat={() => setRepeat((value) => !value)}
         onQueue={() => setShowQueue((value) => !value)}
+        onAddTrack={addTrackToPlaylist}
         onSelect={(index) => { setQueueIndex(index); setIsPlaying(true); setShowQueue(false); setShowNowPlayingCard(true) }}
       />
 
@@ -431,7 +506,27 @@ function App() {
       </AnimatePresence>
       <AnimatePresence>{toast && <motion.div className="toast" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }}><Check size={16} />{toast}</motion.div>}</AnimatePresence>
     </div>
+    </LayoutGroup>
   )
+}
+
+function IntroSkeleton({ fading }: { fading: boolean }) {
+  return <div className={`intro-skeleton ${fading ? 'intro-skeleton-fading' : ''}`}>
+    <aside className="intro-skeleton-sidebar">
+      <div className="intro-skeleton-brand"><span className="skeleton-block skeleton-logo" /><span className="skeleton-block skeleton-word" /></div>
+      <div className="intro-skeleton-label skeleton-block" />
+      <div className="intro-skeleton-nav">{Array.from({ length: 3 }, (_, index) => <span className="skeleton-block" key={index} />)}</div>
+      <div className="intro-skeleton-label skeleton-block" />
+      <div className="intro-skeleton-nav">{Array.from({ length: 3 }, (_, index) => <span className="skeleton-block" key={index} />)}</div>
+    </aside>
+    <div className="intro-skeleton-main">
+      <div className="intro-skeleton-top"><span className="skeleton-block" /><span className="skeleton-block" /></div>
+      <div className="intro-skeleton-hero"><span className="skeleton-block" /><span className="skeleton-block" /><span className="skeleton-block" /></div>
+      <div className="intro-skeleton-heading"><span className="skeleton-block" /><span className="skeleton-block" /></div>
+      <div className="intro-skeleton-cards">{Array.from({ length: 5 }, (_, index) => <div className="intro-skeleton-card" key={index}><span className="skeleton-block" /><span className="skeleton-block" /><span className="skeleton-block" /></div>)}</div>
+    </div>
+    <div className="intro-skeleton-player"><span className="skeleton-block" /><span className="skeleton-block" /><span className="skeleton-block" /></div>
+  </div>
 }
 
 function NavButton({ active, icon, label, onClick }: { active: boolean; icon: ReactNode; label: string; onClick: () => void }) {
@@ -552,11 +647,13 @@ function PlaylistAction({ track, playlists, onAddTrack }: { track: Track; playli
   const [menu, setMenu] = useState(false)
   const [menuPosition, setMenuPosition] = useState({ left: 12, top: 12 })
   const wrapperRef = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!menu) return
     const closeMenu = (event: MouseEvent) => {
-      if (!wrapperRef.current?.contains(event.target as Node)) setMenu(false)
+      const target = event.target as Node
+      if (!wrapperRef.current?.contains(target) && !menuRef.current?.contains(target)) setMenu(false)
     }
     const closeWithEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setMenu(false)
@@ -572,25 +669,30 @@ function PlaylistAction({ track, playlists, onAddTrack }: { track: Track; playli
   const toggleMenu = (event: ReactMouseEvent<HTMLButtonElement>) => {
     const rect = event.currentTarget.getBoundingClientRect()
     const menuWidth = 190
+    const menuHeight = Math.min(290, 48 + playlists.length * 34)
+    const below = rect.bottom + 8
     setMenuPosition({
       left: Math.max(10, Math.min(window.innerWidth - menuWidth - 10, rect.left - 78)),
-      top: rect.bottom + 8,
+      top: below + menuHeight <= window.innerHeight - 10 ? below : Math.max(10, rect.top - menuHeight - 8),
     })
     setMenu((value) => !value)
   }
 
   return <div className="row-menu-wrap" ref={wrapperRef}>
     <button className="row-action add-playlist-action" onClick={toggleMenu} aria-label={`Add ${track.title} to playlist`} title="Add to playlist" aria-expanded={menu}><Plus size={15} /></button>
-    {menu && <div className="row-dropdown" role="menu" style={{ position: 'fixed', left: menuPosition.left, top: menuPosition.top, right: 'auto', zIndex: 80, width: 190 }}>
-      <b>Add to playlist</b>
-      {playlists.length ? playlists.map((playlist) => {
-        const alreadyAdded = playlist.trackIds.includes(track.id)
-        return <button key={playlist.id} type="button" role="menuitem" className={alreadyAdded ? 'playlist-menu-added' : ''} onClick={() => {
-          if (!alreadyAdded) onAddTrack(playlist.id, track.id)
-          setMenu(false)
-        }}><ListMusic size={13} /><span>{playlist.name}</span>{alreadyAdded ? <Check size={13} /> : <Plus size={13} />}</button>
-      }) : <span className="row-dropdown-empty">Create a playlist first from the sidebar.</span>}
-    </div>}
+    {menu && createPortal(
+      <div ref={menuRef} className="row-dropdown playlist-dropdown-portal" role="menu" style={{ left: menuPosition.left, top: menuPosition.top }}>
+        <b>Add to playlist</b>
+        {playlists.length ? playlists.map((playlist) => {
+          const alreadyAdded = playlist.trackIds.includes(track.id)
+          return <button key={playlist.id} type="button" role="menuitem" className={alreadyAdded ? 'playlist-menu-added' : ''} onClick={() => {
+            if (!alreadyAdded) onAddTrack(playlist.id, track.id)
+            setMenu(false)
+          }}><ListMusic size={13} /><span>{playlist.name}</span>{alreadyAdded ? <Check size={13} /> : <Plus size={13} />}</button>
+        }) : <span className="row-dropdown-empty">Create a playlist first from the sidebar.</span>}
+      </div>,
+      document.body,
+    )}
   </div>
 }
 
@@ -630,15 +732,20 @@ function EmptyState({ title, copy, action, onAction }: { title: string; copy: st
   return <div className="empty-state"><span><Disc3 size={21} /></span><strong>{title}</strong><p>{copy}</p><button className="text-action" onClick={onAction}>{action}<ArrowRight size={15} /></button></div>
 }
 
-function NowPlayingCard({ track, isPlaying, currentTime, duration, volume, onClose, onPlay, onSkip, onSeek, onVolume }: {
-  track: Track; isPlaying: boolean; currentTime: number; duration: number; volume: number; onClose: () => void
+function NowPlayingCard({ track, playlists, isPlaying, currentTime, duration, volume, onClose, onPlay, onSkip, onSeek, onVolume, onAddTrack }: {
+  track: Track; playlists: Playlist[]; isPlaying: boolean; currentTime: number; duration: number; volume: number; onClose: () => void
   onPlay: () => void; onSkip: (direction: 1 | -1) => void; onSeek: (value: number) => void; onVolume: (value: number) => void
+  onAddTrack: (playlistId: string, trackId: string) => void
 }) {
   const progress = duration ? Math.min(100, (currentTime / duration) * 100) : 0
   const reduceMotion = useReducedMotion()
   return <AnimatePresence>
     <motion.aside className="now-playing-card" aria-label="Now playing" initial={reduceMotion ? false : { opacity: 0, y: 12, scale: .97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={reduceMotion ? undefined : { opacity: 0, y: 8, scale: .98 }} transition={{ duration: reduceMotion ? 0 : .2 }}>
-      <div className="now-card-heading"><span><AudioLines size={13} />NOW PLAYING</span><MusicCat isPlaying={isPlaying} /><a className="now-card-download" href={track.audio} download aria-label={`Download ${track.title}`} title={`Download ${track.title}`}><Download size={14} /></a><button className="now-card-close" onClick={onClose} aria-label="Close now playing card"><X size={15} /></button></div>
+      <div className="now-card-heading"><span><AudioLines size={13} />NOW PLAYING</span><MusicCat isPlaying={isPlaying} /><div className="now-card-actions">
+        <PlaylistAction track={track} playlists={playlists} onAddTrack={onAddTrack} />
+        <a className="now-card-download" href={track.audio} download aria-label={`Download ${track.title}`} title={`Download ${track.title}`}><Download size={14} /></a>
+        <button className="now-card-close" onClick={onClose} aria-label="Close now playing card"><X size={15} /></button>
+      </div></div>
       <div className="now-card-track">
         <div className={`now-card-vinyl vinyl-record ${isPlaying ? 'is-spinning' : ''}`}>
           <span className="vinyl-grooves" aria-hidden="true" />
@@ -671,9 +778,9 @@ function MusicCat({ isPlaying }: { isPlaying: boolean }) {
   </svg>
 }
 
-function Player({ track, isPlaying, currentTime, duration, volume, liked, shuffle, repeat, queueOpen, queue, queueIndex, onPlay, onSkip, onSeek, onVolume, onLike, onShuffle, onRepeat, onQueue, onSelect }: {
-  track?: Track; isPlaying: boolean; currentTime: number; duration: number; volume: number; liked: boolean; shuffle: boolean; repeat: boolean; queueOpen: boolean; queue: Track[]; queueIndex: number
-  onPlay: () => void; onSkip: (direction: 1 | -1) => void; onSeek: (value: number) => void; onVolume: (value: number) => void; onLike: () => void; onShuffle: () => void; onRepeat: () => void; onQueue: () => void; onSelect: (index: number) => void
+function Player({ track, playlists, isPlaying, currentTime, duration, volume, liked, shuffle, repeat, queueOpen, queue, queueIndex, onPlay, onSkip, onSeek, onVolume, onLike, onShuffle, onRepeat, onQueue, onAddTrack, onSelect }: {
+  track?: Track; playlists: Playlist[]; isPlaying: boolean; currentTime: number; duration: number; volume: number; liked: boolean; shuffle: boolean; repeat: boolean; queueOpen: boolean; queue: Track[]; queueIndex: number
+  onPlay: () => void; onSkip: (direction: 1 | -1) => void; onSeek: (value: number) => void; onVolume: (value: number) => void; onLike: () => void; onShuffle: () => void; onRepeat: () => void; onQueue: () => void; onAddTrack: (playlistId: string, trackId: string) => void; onSelect: (index: number) => void
 }) {
   const progress = duration ? Math.min(100, (currentTime / duration) * 100) : 0
   return <div className="player-dock">
@@ -683,7 +790,10 @@ function Player({ track, isPlaying, currentTime, duration, volume, liked, shuffl
       <div className="player-center"><div className="player-controls"><button className={`subtle-control ${shuffle ? 'control-active' : ''}`} onClick={onShuffle} aria-label="Toggle shuffle"><Shuffle size={16} /></button><button className="main-control" onClick={() => onSkip(-1)} aria-label="Previous track" disabled={!track}><SkipBack size={17} fill="currentColor" /></button><button className="play-control" onClick={onPlay} aria-label={isPlaying ? 'Pause' : 'Play'}>{isPlaying ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}</button><button className="main-control" onClick={() => onSkip(1)} aria-label="Next track" disabled={!track}><SkipForward size={17} fill="currentColor" /></button><button className={`subtle-control repeat-control ${repeat ? 'control-active' : ''}`} onClick={onRepeat} aria-label="Toggle repeat"><Repeat size={16} /></button></div>
         <div className="progress-row"><span>{formatTime(currentTime)}</span><input aria-label="Seek track" type="range" min="0" max={Math.max(duration, 1)} step="0.1" value={Math.min(currentTime, duration || 0)} style={{ '--progress': `${progress}%` } as CSSProperties} onChange={(event) => onSeek(Number(event.target.value))} /><span>{formatTime(duration)}</span></div>
       </div>
-      <div className="player-extras">{track && <a className="extra-control player-download" href={track.audio} download aria-label={`Download ${track.title}`} title={`Download ${track.title}`}><Download size={16} /></a>}<button className={`extra-control ${queueOpen ? 'control-active' : ''}`} onClick={onQueue} aria-label="Open queue"><ListMusic size={17} /></button><div className="volume-control"><Volume2 size={17} /><input aria-label="Volume" aria-valuetext={`${Math.round(volume * 100)}%`} title={`Volume ${Math.round(volume * 100)}%`} type="range" min="0" max="1" step="0.01" value={volume} style={{ '--progress': `${volume * 100}%` } as CSSProperties} onChange={(event) => onVolume(Number(event.target.value))} /></div></div>
+      <div className="player-extras">{track && <>
+        <PlaylistAction track={track} playlists={playlists} onAddTrack={onAddTrack} />
+        <a className="extra-control player-download" href={track.audio} download aria-label={`Download ${track.title}`} title={`Download ${track.title}`}><Download size={16} /></a>
+      </>}<button className={`extra-control ${queueOpen ? 'control-active' : ''}`} onClick={onQueue} aria-label="Open queue"><ListMusic size={17} /></button><div className="volume-control"><Volume2 size={17} /><input aria-label="Volume" aria-valuetext={`${Math.round(volume * 100)}%`} title={`Volume ${Math.round(volume * 100)}%`} type="range" min="0" max="1" step="0.01" value={volume} style={{ '--progress': `${volume * 100}%` } as CSSProperties} onChange={(event) => onVolume(Number(event.target.value))} /></div></div>
     </div>
   </div>
 }
@@ -740,7 +850,7 @@ function AddSongsDialog({ playlist, catalog, onAdd, onClose }: {
   </Modal>
 }
 
-function Modal({ children, onClose, label }: { children: ReactNode; onClose: () => void; label: string }) {
+function Modal({ children, onClose, label, className = '' }: { children: ReactNode; onClose: () => void; label: string; className?: string }) {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
@@ -750,7 +860,7 @@ function Modal({ children, onClose, label }: { children: ReactNode; onClose: () 
   }, [onClose])
 
   return <motion.div className="modal-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-    <motion.div className="modal-card" role="dialog" aria-modal="true" aria-label={label} initial={{ opacity: 0, y: 14, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.99 }} transition={{ duration: 0.2 }}>{children}</motion.div>
+    <motion.div className={`modal-card ${className}`} role="dialog" aria-modal="true" aria-label={label} initial={{ opacity: 0, y: 14, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 8, scale: 0.99 }} transition={{ duration: 0.2 }}>{children}</motion.div>
   </motion.div>
 }
 
