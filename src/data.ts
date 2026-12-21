@@ -1,5 +1,6 @@
 import { localTracks } from 'virtual:purplewave-local-music'
 import { musicArtworkByTrackId } from './music-artwork'
+import { GEN_Z_TRENDING_CATEGORY, LOVE_VIBEZ_CATEGORY } from './music-categories'
 
 export type Track = {
   id: string
@@ -41,7 +42,18 @@ const covers = [
 const image = (id: string, width = 560) =>
   `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&q=85`
 
-export const musicCategories = ['Hindi', 'Haryanvi', 'Punjabi', 'Bollywood', 'Indian', 'English', 'Pop', 'Unsorted'] as const
+export const musicCategories = [
+  GEN_Z_TRENDING_CATEGORY,
+  LOVE_VIBEZ_CATEGORY,
+  'Hindi',
+  'Haryanvi',
+  'Punjabi',
+  'Bollywood',
+  'Indian',
+  'English',
+  'Pop',
+  'Unsorted',
+] as const
 
 export const tracks: Track[] = localTracks.map((track) => ({
   ...track,

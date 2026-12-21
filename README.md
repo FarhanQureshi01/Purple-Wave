@@ -6,16 +6,10 @@ PurpleWave automatically finds audio files in `public/music/` and organizes them
 
 Put each MP3, M4A, WAV, or OGG file in a category folder, for example:
 
-- `public/music/bollywood/`
-- `public/music/haryanvi/`
-- `public/music/hindi/`
-- `public/music/Punjabi/`
-- `public/music/Pop/`
-- `public/music/english/`
-- `public/music/indian/`
-- `public/music/Unsorted/`
+- `public/music/🎧 𝐆𝐄𝐍 𝐙 𝐓𝐑𝐄𝐍𝐃𝐈𝐍𝐆 𝐇𝐈𝐓𝐒/`
+- `public/music/🎧 𝐋𝐎𝐕𝐄 & 𝐕𝐈𝐁𝐄𝐙 💜/`
 
-The folder name sets the category. For clearer song titles, use `Artist - Song title.mp3`. The app scans folders automatically; no code or manifest edits are needed. Songs with matching catalog artwork use that cover; unmatched songs use PurpleWave's own cover.
+The folder name sets the category. For clearer song titles, use `Artist - Song title.mp3`. To keep a particular order, prefix filenames with numbers, for example `01. Alfaaz - Hamza Malik & Zain Zohaib.mp3` and `02. Arz Kiya Hai - Anuv Jain.mp3`. The app scans folders automatically; no code or manifest edits are needed. Songs with matching catalog artwork use that cover; unmatched songs use PurpleWave's own cover.
 
 Only publish recordings and artwork you have permission to use. Songs and download links are public on the deployed site.
 
@@ -47,7 +41,7 @@ The included GitHub Actions workflow builds and publishes the site whenever you 
 3. In the repository, open **Settings → Pages** and set the build and deployment source to **GitHub Actions**.
 4. Open the **Actions** tab, wait for **Deploy to GitHub Pages** to finish, then open the site URL shown in the workflow or **Settings → Pages**.
 
-Keep the `public/music/` folders in the repository; the workflow includes them in the published site. Do not upload `node_modules/` or `dist/`, and use Git/GitHub Desktop rather than GitHub's web uploader for the 25 MB tracks. The current music library is about 490 MB, below GitHub Pages' 1 GB site limit; keep the published site below that limit. Pages also has a soft bandwidth limit, so a dedicated audio host may be preferable if traffic grows.
+Keep the `public/music/` folders in the repository; the workflow includes them in the published site. Do not upload `node_modules/` or `dist/`, and use Git/GitHub Desktop rather than GitHub's web uploader for large tracks. Keep the published site below GitHub Pages' 1 GB site limit. Pages also has a soft bandwidth limit, so a dedicated audio host may be preferable if traffic grows.
 
 ## Features
 

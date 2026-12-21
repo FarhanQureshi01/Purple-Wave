@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 import { readdir } from 'node:fs/promises'
 import { basename, extname, relative, resolve, sep } from 'node:path'
+import { GEN_Z_TRENDING_CATEGORY, LOVE_VIBEZ_CATEGORY } from './src/music-categories'
 
 const musicRoot = resolve(process.cwd(), 'public', 'music')
 const virtualMusicId = 'virtual:purplewave-local-music'
@@ -16,6 +17,8 @@ const categoryLabels: Record<string, string> = {
   punjabi: 'Punjabi',
   english: 'English',
   indian: 'Indian',
+  '🎧 gen z trending hits': GEN_Z_TRENDING_CATEGORY,
+  '🎧 love & vibez 💜': LOVE_VIBEZ_CATEGORY,
 }
 const artistNames = [
   'Atif Aslam', 'Dhanda Nyoliwala', 'Nakash Aziz', 'Vilen', 'Mannat Murad', 'Bintu Pabra',
@@ -60,8 +63,8 @@ async function findAudioFiles(directory: string): Promise<string[]> {
 
 function categoryFor(filePath: string, relativePath: string): string {
   const folders = relativePath.split('/').slice(0, -1).reverse()
-  const folderCategory = folders.find((folder) => categoryLabels[folder.toLowerCase()])
-  if (folderCategory) return categoryLabels[folderCategory.toLowerCase()]
+  const folderCategory = folders.find((folder) => categoryLabels[folder.normalize('NFKC').trim().toLowerCase()])
+  if (folderCategory) return categoryLabels[folderCategory.normalize('NFKC').trim().toLowerCase()]
   const filename = basename(filePath, extname(filePath)).replace(/[_]+/g, ' ')
   return categoryRules.find(([pattern]) => pattern.test(filename))?.[1] ?? 'Unsorted'
 }
@@ -70,6 +73,13 @@ function getDisplayName(filePath: string) {
   const rawFilename = basename(filePath, extname(filePath))
   const filename = rawFilename.replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim()
   const cleaned = cleanSuffixes.reduce((name, pattern) => name.replace(pattern, ''), filename).replace(/\s+/g, ' ').trim()
+  const numberedTrack = cleaned.match(/^(\d{1,2})\.\s*(.+?)\s+-\s+(.+)$/)
+  if (numberedTrack) {
+    return {
+      title: `${numberedTrack[1].padStart(2, '0')}. ${numberedTrack[2].trim()}`,
+      artist: numberedTrack[3].trim(),
+    }
+  }
   const titleChunk = rawFilename.split(/_{2,}/).find(Boolean)?.replace(/_/g, ' ').trim()
   const embeddedArtist = artistNames.find((artist) => new RegExp(`\\b${artist.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(filename))
   if (titleChunk && titleChunk !== rawFilename && embeddedArtist) {
@@ -110,7 +120,7 @@ async function loadMusicModule() {
       audio: `music/${relativePath.split('/').map(encodeURIComponent).join('/')}`,
       category: categoryFor(filePath, relativePath),
     }
-  }).sort((first, second) => first.category.localeCompare(second.category) || first.title.localeCompare(second.title))
+  }).sort((first, second) => first.category.localeCompare(second.category) || first.title.localeCompare(second.title, undefined, { numeric: true }))
   return `export const localTracks = ${JSON.stringify(songs)}`
 }
 

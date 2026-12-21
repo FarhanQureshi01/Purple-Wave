@@ -10,6 +10,7 @@ import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'framer-m
 import { createPortal } from 'react-dom'
 import Lenis from 'lenis'
 import { DEFAULT_COVER, formatTime, moods, musicCategories, starterPlaylists, tracks } from './data'
+import { GEN_Z_TRENDING_CATEGORY, LOVE_VIBEZ_CATEGORY } from './music-categories'
 import type { Playlist, Track } from './data'
 
 type Page = 'home' | 'explore' | 'search' | 'library' | 'liked' | 'playlist'
@@ -18,7 +19,11 @@ type SavedLibrary = { liked: string[]; recent: string[]; playlists: Playlist[]; 
 const STORAGE_KEY = 'purplewave-library-v3'
 const initialLibrary: SavedLibrary = { liked: [], recent: [], playlists: starterPlaylists, trackMetadata: {} }
 const trackIdsByFilename = new Map(tracks.map((track) => [track.id.slice(track.id.lastIndexOf('/') + 1), track.id]))
-const migrateTrackId = (id: string) => id.includes('/') ? id : trackIdsByFilename.get(id) ?? id
+const movedDilrubaTrackId = tracks.find((track) => track.id.endsWith('/02. dilruba dilnasheen - rito riba.mp3'))?.id
+const migrateTrackId = (id: string) => {
+  if (id.toLowerCase() === 'bollywood/dilruba dilnasheen(koshalworld.com).mp3' && movedDilrubaTrackId) return movedDilrubaTrackId
+  return id.includes('/') ? id : trackIdsByFilename.get(id) ?? id
+}
 
 function readLibrary(): SavedLibrary {
   try {
@@ -562,6 +567,9 @@ function HomePage({ library, recentTracks, catalog, onPlay, onNavigate, onOpenPl
   onCreatePlaylist: () => void; onLike: (id: string) => void; onAddTrack: (playlistId: string, trackId: string) => void; onExploreMood: (mood: string) => void
 }) {
   const featured = library.playlists.slice(0, 4)
+  const genZTracks = catalog.filter((track) => track.category === GEN_Z_TRENDING_CATEGORY)
+  const loveVibezTracks = catalog.filter((track) => track.category === LOVE_VIBEZ_CATEGORY)
+  const otherTracks = catalog.filter((track) => track.category !== GEN_Z_TRENDING_CATEGORY && track.category !== LOVE_VIBEZ_CATEGORY)
   return (
     <>
       <section className="welcome-row">
@@ -569,9 +577,12 @@ function HomePage({ library, recentTracks, catalog, onPlay, onNavigate, onOpenPl
         <div className="welcome-art" aria-hidden="true"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="welcome-disc"><div /><span /></div><div className="floating-note note-a"><AudioLines size={20} /></div><div className="floating-note note-b"><Music2 size={16} /></div></div>
       </section>
       {catalog.length > 0 && <section className="section-block"><SectionHeading title="Browse your music" subtitle="Jump straight to a category" action="Explore all" onAction={() => onNavigate('explore')} /><CategoryGrid catalog={catalog} onSelect={onExploreMood} /></section>}
+      {genZTracks.length > 0 && <section className="section-block collection-section"><SectionHeading title={GEN_Z_TRENDING_CATEGORY} subtitle={`${genZTracks.length} songs · in your chosen order`} action="Explore all" onAction={() => onExploreMood(GEN_Z_TRENDING_CATEGORY)} /><TrackGrid items={genZTracks} onPlay={onPlay} onLike={onLike} likedIds={library.liked} playlists={library.playlists} onAddTrack={onAddTrack} /></section>}
+      {loveVibezTracks.length > 0 && <section className="section-block collection-section"><SectionHeading title={LOVE_VIBEZ_CATEGORY} subtitle={`${loveVibezTracks.length} songs · in your chosen order`} action="Explore all" onAction={() => onExploreMood(LOVE_VIBEZ_CATEGORY)} /><TrackGrid items={loveVibezTracks} onPlay={onPlay} onLike={onLike} likedIds={library.liked} playlists={library.playlists} onAddTrack={onAddTrack} /></section>}
       {featured.length > 0 && <section className="section-block"><SectionHeading title="Made for this moment" subtitle="Your playlists" action="See all" onAction={() => onNavigate('library')} /><div className="library-grid">{featured.map((playlist) => <PlaylistCard key={playlist.id} playlist={playlist} onOpen={() => onOpenPlaylist(playlist)} onPlay={(list, track) => onPlay(list, track)} />)}</div></section>}
       {recentTracks.length > 0 && <section className="section-block"><SectionHeading title="Pick up where you left off" subtitle="Your recent listens" action="View history" onAction={() => onNavigate('library')} /><TrackGrid items={recentTracks.slice(0, 4)} onPlay={onPlay} onLike={onLike} likedIds={library.liked} playlists={library.playlists} onAddTrack={onAddTrack} /></section>}
-      <section className="section-block"><SectionHeading title={`Your music · ${catalog.length} songs`} subtitle="Every song in public\\music, ready to play" action="Search" onAction={() => onNavigate('search')} />{catalog.length ? <TrackGrid items={catalog} onPlay={onPlay} onLike={onLike} likedIds={library.liked} playlists={library.playlists} onAddTrack={onAddTrack} /> : <div className="inline-empty">Drop audio files in <code>public\music\</code>. Songs appear automatically.</div>}</section>
+      {otherTracks.length > 0 && <section className="section-block"><SectionHeading title="More from your collection" subtitle={`${otherTracks.length} other songs`} action="Search" onAction={() => onNavigate('search')} /><TrackGrid items={otherTracks} onPlay={onPlay} onLike={onLike} likedIds={library.liked} playlists={library.playlists} onAddTrack={onAddTrack} /></section>}
+      {catalog.length === 0 && <section className="section-block"><SectionHeading title="Your music" subtitle="Songs from your collection" /><div className="inline-empty">Drop audio files in <code>public\music\</code>. Songs appear automatically.</div></section>}
       <section className="bottom-cta"><div className="cta-icon"><ListMusic size={19} /></div><div><strong>Every mood deserves a playlist.</strong><p>Collect the songs you want to come back to.</p></div><button className="primary-button small" onClick={onCreatePlaylist}><Plus size={15} />Create a playlist</button></section>
     </>
   )
@@ -587,9 +598,10 @@ function TrackCard({ track, list, onPlay, liked, onLike, playlists, onAddTrack }
 
 function CategoryGrid({ catalog, onSelect }: { catalog: Track[]; onSelect: (category: string) => void }) {
   const categories = musicCategories.filter((category) => category !== 'Unsorted' && catalog.some((track) => track.category === category))
-  return <div className="category-grid">{categories.map((category) => {
+  const hasCustomCategory = categories.some((category) => category.startsWith('🎧'))
+  return <div className={`category-grid ${hasCustomCategory ? 'custom-category-grid' : ''}`}>{categories.map((category) => {
     const count = catalog.filter((track) => track.category === category).length
-    return <button key={category} className="category-tile" onClick={() => onSelect(category)}><span>{category}</span><small>{count} {count === 1 ? 'song' : 'songs'}</small><ArrowRight size={15} /></button>
+    return <button key={category} className={`category-tile ${category.startsWith('🎧') ? 'custom-category-tile' : ''}`} onClick={() => onSelect(category)}><span>{category}</span><small>{count} {count === 1 ? 'song' : 'songs'}</small><ArrowRight size={15} /></button>
   })}</div>
 }
 
